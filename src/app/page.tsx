@@ -1,11 +1,12 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { TrendingUp, TrendingDown, DollarSign, BarChart3, Zap, Shield, Clock, CheckCircle2, ArrowRight, Menu, X, LineChart, Activity, Target, RefreshCw, Mail, Users, Award, Star } from "lucide-react"
+import { TrendingUp, TrendingDown, DollarSign, BarChart3, Zap, Shield, Clock, CheckCircle2, ArrowRight, Menu, X, LineChart, Activity, Target, RefreshCw, Mail, Users, Award, Star, CreditCard } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { getSignalsByMarket, calculateDashboardStats, type MarketSignal } from "@/lib/market-data"
+import { getStripe, PLANS } from "@/lib/stripe"
 
 // Dados de trading reais de usuários (criados por IA)
 const realTradingExamples = [
@@ -105,6 +106,51 @@ export default function TradingPlatform() {
   const [showDashboard, setShowDashboard] = useState(false)
   const [showDemoTradings, setShowDemoTradings] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [loadingCheckout, setLoadingCheckout] = useState<string | null>(null)
+
+  const handleCheckout = async (planKey: 'basic' | 'pro') => {
+    setLoadingCheckout(planKey)
+    
+    try {
+      const plan = PLANS[planKey]
+      
+      if (!plan.priceId) {
+        alert('Configure as chaves do Stripe nas variáveis de ambiente')
+        setLoadingCheckout(null)
+        return
+      }
+
+      // Criar sessão de checkout
+      const response = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          priceId: plan.priceId,
+        }),
+      })
+
+      const data = await response.json()
+
+      if (data.error) {
+        throw new Error(data.error)
+      }
+
+      // Redirecionar para o Stripe Checkout
+      const stripe = await getStripe()
+      if (stripe && data.sessionId) {
+        await stripe.redirectToCheckout({ sessionId: data.sessionId })
+      } else if (data.url) {
+        window.location.href = data.url
+      }
+    } catch (error: any) {
+      console.error('Erro no checkout:', error)
+      alert('Erro ao processar pagamento. Tente novamente.')
+    } finally {
+      setLoadingCheckout(null)
+    }
+  }
 
   if (showDashboard) {
     return <Dashboard onBack={() => setShowDashboard(false)} />
@@ -125,7 +171,7 @@ export default function TradingPlatform() {
                 <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
               </div>
               <span className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-500 bg-clip-text text-transparent">
-                TradeSignal Pro
+                Vortex Markets
               </span>
             </div>
 
@@ -314,36 +360,122 @@ export default function TradingPlatform() {
       <section id="pricing" className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
         <div className="text-center mb-12 sm:mb-16">
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white mb-4">
-            Plano Simples e Transparente
+            Escolha Seu Plano
           </h2>
           <p className="text-lg text-slate-400 max-w-2xl mx-auto">
-            Acesso completo a todos os recursos por um preço justo
+            Planos flexíveis para todos os tipos de traders
           </p>
         </div>
 
-        <div className="max-w-lg mx-auto">
-          <Card className="bg-gradient-to-br from-slate-900 to-slate-800 border-2 border-emerald-500/50 shadow-2xl shadow-emerald-500/20">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 max-w-6xl mx-auto">
+          {/* Plano Gratuito */}
+          <Card className="bg-slate-900/50 border-slate-800 hover:border-slate-700 transition-all duration-300">
             <CardHeader className="text-center pb-8">
-              <Badge className="bg-emerald-500 text-white border-0 px-4 py-1.5 mx-auto mb-4">
-                Mais Popular
-              </Badge>
-              <CardTitle className="text-3xl sm:text-4xl text-white mb-2">Plano Pro</CardTitle>
+              <CardTitle className="text-2xl text-white mb-2">Gratuito</CardTitle>
               <div className="flex items-baseline justify-center gap-2">
-                <span className="text-5xl sm:text-6xl font-bold text-white">R$ 29,90</span>
+                <span className="text-5xl font-bold text-white">R$ 0</span>
                 <span className="text-slate-400 text-lg">/mês</span>
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
               <ul className="space-y-4">
                 {[
-                  "Sinais em tempo real ilimitados",
-                  "Dados reais da Binance API",
-                  "Indicadores técnicos profissionais (RSI, MACD, BB)",
-                  "Análise de múltiplas criptomoedas",
-                  "Força do sinal calculada automaticamente",
-                  "Explicação detalhada de cada sinal",
-                  "Atualização automática a cada minuto",
-                  "Cancele quando quiser"
+                  "Acesso limitado a 3 moedas",
+                  "Sinais básicos em tempo real",
+                  "Indicadores RSI e MACD",
+                  "Atualização a cada 5 minutos",
+                  "Suporte por email"
+                ].map((feature, index) => (
+                  <li key={index} className="flex items-start gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
+                    <span className="text-slate-300">{feature}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <Button 
+                onClick={() => setShowDashboard(true)}
+                size="lg"
+                variant="outline"
+                className="w-full border-slate-700 text-slate-300 hover:bg-slate-800 py-6"
+              >
+                Começar Grátis
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Plano Básico */}
+          <Card className="bg-slate-900/50 border-slate-800 hover:border-cyan-500/50 transition-all duration-300">
+            <CardHeader className="text-center pb-8">
+              <CardTitle className="text-2xl text-white mb-2">Básico</CardTitle>
+              <div className="flex items-baseline justify-center gap-2">
+                <span className="text-5xl font-bold text-white">R$ 19,99</span>
+                <span className="text-slate-400 text-lg">/mês</span>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <ul className="space-y-4">
+                {[
+                  "Acesso a 10 moedas principais",
+                  "Sinais avançados em tempo real",
+                  "Todos os indicadores técnicos",
+                  "Atualização a cada minuto",
+                  "Análise detalhada de sinais",
+                  "Suporte prioritário por email"
+                ].map((feature, index) => (
+                  <li key={index} className="flex items-start gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-cyan-400 flex-shrink-0 mt-0.5" />
+                    <span className="text-slate-300">{feature}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <Button 
+                onClick={() => handleCheckout('basic')}
+                size="lg"
+                disabled={loadingCheckout === 'basic'}
+                className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white py-6"
+              >
+                {loadingCheckout === 'basic' ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 mr-2 animate-spin" />
+                    Processando...
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="w-5 h-5 mr-2" />
+                    Assinar Básico
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Plano Pro */}
+          <Card className="bg-gradient-to-br from-slate-900 to-slate-800 border-2 border-emerald-500/50 shadow-2xl shadow-emerald-500/20 relative">
+            <div className="absolute -top-4 left-1/2 -translate-x-1/2">
+              <Badge className="bg-emerald-500 text-white border-0 px-4 py-1.5">
+                Mais Popular
+              </Badge>
+            </div>
+            <CardHeader className="text-center pb-8 pt-8">
+              <CardTitle className="text-2xl text-white mb-2">Pro</CardTitle>
+              <div className="flex items-baseline justify-center gap-2">
+                <span className="text-5xl font-bold text-white">R$ 49,99</span>
+                <span className="text-slate-400 text-lg">/mês</span>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <ul className="space-y-4">
+                {[
+                  "Acesso ilimitado a todas as moedas",
+                  "Sinais premium em tempo real",
+                  "Indicadores profissionais completos",
+                  "Atualização instantânea",
+                  "Análise profunda com IA",
+                  "Alertas personalizados",
+                  "Relatórios avançados",
+                  "Suporte premium 24/7"
                 ].map((feature, index) => (
                   <li key={index} className="flex items-start gap-3">
                     <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
@@ -353,12 +485,22 @@ export default function TradingPlatform() {
               </ul>
 
               <Button 
-                onClick={() => setShowDashboard(true)}
+                onClick={() => handleCheckout('pro')}
                 size="lg"
-                className="w-full bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 text-white text-lg py-6 shadow-xl shadow-emerald-500/20"
+                disabled={loadingCheckout === 'pro'}
+                className="w-full bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 text-white py-6 shadow-xl shadow-emerald-500/20"
               >
-                Começar Agora
-                <ArrowRight className="ml-2 w-5 h-5" />
+                {loadingCheckout === 'pro' ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 mr-2 animate-spin" />
+                    Processando...
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="w-5 h-5 mr-2" />
+                    Assinar Pro
+                  </>
+                )}
               </Button>
 
               <p className="text-center text-sm text-slate-400">
@@ -443,20 +585,20 @@ export default function TradingPlatform() {
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center">
                 <TrendingUp className="w-5 h-5 text-white" />
               </div>
-              <span className="text-lg font-bold text-white">TradeSignal Pro</span>
+              <span className="text-lg font-bold text-white">Vortex Markets</span>
             </div>
             
             <div className="flex flex-col md:flex-row items-center gap-4 md:gap-6">
               <p className="text-slate-400 text-sm text-center md:text-left">
-                © 2024 TradeSignal Pro. Dados fornecidos pela Binance API.
+                © 2024 Vortex Markets. Dados fornecidos pela Binance API.
               </p>
               
               <a 
-                href="mailto:suporte@traderpro.com"
+                href="mailto:suportevortexmarkets@gmail.com"
                 className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 transition-colors text-sm"
               >
                 <Mail className="w-4 h-4" />
-                <span>suporte@traderpro.com</span>
+                <span>suportevortexmarkets@gmail.com</span>
               </a>
             </div>
           </div>
